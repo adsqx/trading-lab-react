@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import type { ReactNode } from "react";
 import { itemKey } from "./react/item-key";
 import { bySymbol, rankMarket, trendPoints, type Rank } from "./market-queries";
 import { ActionLink, Button, SearchField, Select, Toggle } from "./controls";
@@ -7,7 +6,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { useSignalStore } from "./react/store";
 import type { WorkspaceRouter } from "./routing/router";
 import { analytics, type AnalyticsDays, type AnalyticsPoint } from "./analytics-source";
-import { PanelCard } from "./PanelCard";
 import "./analytics-page.css";
 
 const format = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 });
@@ -69,25 +67,33 @@ function PriceTrend(props: {points: AnalyticsPoint[];label: string;theme: string
  </div>;
 }
 
-export function AnalyticsPage(props: {symbols: readonly string[];theme: string;focused?: boolean;sidebar: ReactNode;instrumentHref: (symbol: string) => string;open: WorkspaceRouter["open"];}) {
+export function useAnalyticsModel() {
   const {store,snapshot:s}=useSignalStore<{period:AnalyticsDays;symbol:string;queryText:string;rank:Rank}>(
     {period:1,symbol:"BTCUSDT",queryText:"",rank:"gainers"});
   const data=useMemo(()=>analytics(s.symbol,s.period),[s.symbol,s.period]);
   const picked=useMemo(()=>bySymbol(data.market,s.symbol),[data,s.symbol]);
   const entries=useMemo(()=>rankMarket(data.market,s.rank,s.queryText),[data,s.rank,s.queryText]);
-  const options=()=>props.symbols;
-  const result=()=>data;
-  const market=()=>data.market;
-  const selected=()=>picked;
-  const history=()=>data.history;
-  const revision=()=>s.symbol+":"+s.period+":"+data.updatedAt;
-  const rows=()=>entries;
-  const setPeriod=(period:AnalyticsDays)=>store.setValue(["period"],period);
-  const setSymbol=(symbol:string)=>{if(props.symbols.includes(symbol))store.setValue(["symbol"],symbol);};
+  return { store, s, data, selected: picked, entries };
+}
+
+export function AnalyticsPage(props: {
+  model: ReturnType<typeof useAnalyticsModel>;
+  symbols: readonly string[];
+  theme: string;
+  instrumentHref: (symbol: string) => string;
+  open: WorkspaceRouter["open"];
+}) {
+  const { store, s, data, selected: current, entries } = props.model;
+  const options = () => props.symbols;
+  const result = () => data;
+  const selected = () => current;
+  const history = () => data.history;
+  const revision = () => s.symbol + ":" + s.period + ":" + data.updatedAt;
+  const rows = () => entries;
+  const setPeriod = (period: AnalyticsDays) => store.setValue(["period"], period);
+  const setSymbol = (symbol: string) => { if (props.symbols.includes(symbol)) store.setValue(["symbol"], symbol); };
   const pnlTone = (x: number | null | undefined) => x == null ? "" : x > 0 ? "gain" : x < 0 ? "loss" : "";
-  return <>
-  {props.sidebar}
-  <main className="content analytics-page workspace-route-flow" aria-labelledby="analytics-title">
+  return <div className="analytics-page">
   <div className="analytics-controls">
    <div className="analytics-actions">
     <label>Instrument <Select value={s.symbol} onChange={(e) => setSymbol(e.currentTarget.value)}>{options()?.map((symbol, index) => <Fragment key={itemKey(symbol, index)}><option value={symbol}>{symbol}</option></Fragment>)}</Select></label>
@@ -114,15 +120,5 @@ export function AnalyticsPage(props: {symbols: readonly string[];theme: string;f
     </tbody></table></div>
     {result()?.errors.market ? <p className="analytics-note">{result()?.errors.market}</p> : null}
    </article>
- </main>
- <aside className="right analytics-context workspace-route-flow" data-workspace-secondary aria-label="Kontekst analityki">
-  <PanelCard className="summary analytics-context-card">
-   <div className="card-head"><b>Sesja 24 h</b><span>{s.symbol}</span></div>
-   <dl><div><dt>Maksimum</dt><dd>{num(selected()?.high, priceFormat)}</dd></div>
-   <div><dt>Minimum</dt><dd>{num(selected()?.low, priceFormat)}</dd></div>
-   <div><dt>Próba notowań</dt><dd>{market().length ? num(market().length) + " par" : "—"}</dd></div></dl>
-   <p className="summary-note">{selected() ? "Znacznik notowania: " + clock.format(selected()!.time) + "." : "Oczekuję na notowanie wybranej pary."} Źródło: dane syntetyczne.</p>
-  </PanelCard>
- </aside>
- </>;
+ </div>;
 }

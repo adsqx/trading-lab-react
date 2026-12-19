@@ -64,7 +64,7 @@ test('keeps the catalog, scanner, layout and read-only routes interactive', asyn
   const search=page.getByRole('searchbox',{name:'Szukaj instrumentu w symulatorze'});
   await search.fill('ETH/USDC');
   await expect(page.getByRole('link',{name:/ETHUSDC/})).toBeVisible();
-  await expect(page.getByRole('link',{name:/BTCUSDT/})).toHaveCount(0);
+  await expect(page.locator('.public-market-list').getByRole('link',{name:/BTCUSDT/})).toHaveCount(0);
 
   await page.goto('/analityka');
   await expect(page.getByRole('heading',{name:'Analityka'})).toBeVisible();

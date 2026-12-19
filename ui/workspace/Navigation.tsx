@@ -25,7 +25,7 @@ const;
 function active(route: MarketRoute["kind"], item: keyof typeof workspacePaths) {
   return (route === "instrument" ? "markets" : route) === item;
 }
-export function AnalyticsSidebar(
+export function WorkspaceSidebar(
 props: NavigationProps & {leftRail: ReturnType<typeof useWorkspaceRail>;})
 {
   const {
@@ -34,9 +34,9 @@ props: NavigationProps & {leftRail: ReturnType<typeof useWorkspaceRail>;})
     router: { href, open }
   } = props;
   return (
-    <aside className="sidebar workspace-left-rail public-analytics-sidebar" aria-label="Lewy panel Trading Lab">
+    <aside className="sidebar workspace-left-rail" aria-label="Lewy panel Trading Lab">
       <WorkspaceRailHead width={leftRail.width()} select={leftRail.save} />
-      <nav aria-label="Nawigacja przestrzeni">
+      <nav aria-label="Nawigacja boczna">
         {destinations?.map((
         item, index) => <Fragment key={itemKey(item, index)}>
           <a

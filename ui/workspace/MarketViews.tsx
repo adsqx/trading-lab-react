@@ -99,7 +99,11 @@ export function MarketPanel(props: {model: WorkspaceModel;}) {
           </span>
         </div>
       </section>
-      <section className="card public-depth">
+    </>);
+}
+
+export function MarketDepth({ quote }: { quote: ReturnType<WorkspaceModel["market"]> }) {
+  return <section className="card public-depth">
         <header className="card-head">
           <b>Arkusz zleceń</b>
           <span>Top 5 · symulacja</span>
@@ -107,7 +111,7 @@ export function MarketPanel(props: {model: WorkspaceModel;}) {
         <div className="public-depth-grid">
           <div>
             <h3>Kupno</h3>
-            {market().bids?.slice(0, 5)?.length ? market().bids?.slice(0, 5)?.map((
+            {quote.bids?.slice(0, 5)?.length ? quote.bids?.slice(0, 5)?.map((
             level, index) => <Fragment key={itemKey(level, index)}>
               <div className="book-row bid">
                   <span>{f(level.price, 10)}</span>
@@ -118,7 +122,7 @@ export function MarketPanel(props: {model: WorkspaceModel;}) {
           </div>
           <div>
             <h3>Sprzedaż</h3>
-            {market().asks?.slice(0, 5)?.length ? market().asks?.slice(0, 5)?.map((
+            {quote.asks?.slice(0, 5)?.length ? quote.asks?.slice(0, 5)?.map((
             level, index) => <Fragment key={itemKey(level, index)}>
               <div className="book-row ask">
                   <span>{f(level.price, 10)}</span>
@@ -128,7 +132,5 @@ export function MarketPanel(props: {model: WorkspaceModel;}) {
 
           </div>
         </div>
-      </section>
-    </>);
-
+      </section>;
 }
