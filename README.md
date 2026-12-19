@@ -51,3 +51,10 @@ notowania i odpowiedzi czatu w tym repozytorium pozostają lokalną symulacją.
 
 Testy przeglądarkowe sprawdzają tożsamość węzłów DOM między trasami oraz
 współrzędne bocznych paneli podczas przewijania kółkiem.
+
+
+### React render boundaries
+
+The router and persistent workspace share a stable store and action set. React Signal Store selectors are placed in the widgets that consume the value: the directory owns its search and page limit, the chart owns its interval and worker output, and Analytics' scanner, history and context observe separate fields. A selector may be re-evaluated by the store without committing a React component. This is equivalent at the widget boundary, not the same mechanism as Solid's direct signal updates or Angular's signal-driven OnPush views.
+
+Run `npm run test:granularity` to build a separate production-mode bundle with test-only commit probes and run Chromium assertions. The normal build contains no probes. On the shared-shell baseline, searching the markets and changing the chart interval each committed the sidebar once; both now commit it zero times. Filtering the Analytics scanner no longer commits the history chart or summary. Switching instruments still changes the simulated price, depth, and chart without updating navigation. This React port uses deterministic simulated market data, not a live Binance order or quote stream.
