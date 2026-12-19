@@ -95,5 +95,6 @@ export function useLayoutVariant() {
     };
     return { select, link, toggleWidth, sync, snapshot:store.getSnapshot };
   },[store]);
-  return {...actions,value:() => snapshot.value, fullWidth:() => snapshot.fullWidth, expanded:() => snapshot.value !== "wczesniejszy"};
+  return useMemo(() => ({...actions,value:() => snapshot.value, fullWidth:() => snapshot.fullWidth}),
+    [actions,snapshot]);
 }

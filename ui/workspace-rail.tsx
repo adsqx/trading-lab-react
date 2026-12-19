@@ -1,5 +1,5 @@
 import { IconButton } from "./controls";
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useSignalStore } from "./react/store";
 export const workspaceRailWidths = ["wide", "icons"] as const;
 export type WorkspaceRailWidth = typeof workspaceRailWidths[number];
@@ -10,17 +10,17 @@ export function useWorkspaceRail() {
     try {const saved=localStorage.getItem(key);if(valid(saved))return {width:saved};}catch{}
     return {width:"wide"};
   });
-  const save = (width:WorkspaceRailWidth) => {
+  const save = useCallback((width:WorkspaceRailWidth) => {
     if(!valid(width))return;
     store.setValue(["width"],width);
     try {localStorage.setItem(key,width);}catch{}
-  };
+  },[store]);
   useEffect(() => {
     const sync=(e:StorageEvent)=>{if(e.key===key)store.setValue(["width"],valid(e.newValue)?e.newValue:"wide");};
     window.addEventListener("storage",sync);
     return () => window.removeEventListener("storage",sync);
   },[store]);
-  return {width:()=>snapshot.width,save};
+  return useMemo(() => ({width:()=>snapshot.width,save}),[snapshot.width,save]);
 }
 function WorkspaceRailControl(props: {width: WorkspaceRailWidth;select: (v: WorkspaceRailWidth) => void;}) {
   const collapsed = () => props.width === "icons";

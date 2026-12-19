@@ -1,20 +1,25 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
+import { useStoreSelector } from "@adsq/react-signal-store";
 import { itemKey } from "../react/item-key";
 
 import { MarketChart } from "../ChartControls";
 import { MarketTools, MarketMore, MarketListing } from "../MarketListing";
-import { catalog, quotes, traces } from "../simulator";
+import { catalog, marketSnapshot, quotes, traces } from "../simulator";
 import { marketPath } from "../market-route";
 import { format as f, tone } from "../model";
 import type { WorkspaceRouter } from "../routing/router";
-import type { WorkspaceModel } from "./model";
+import { selectSheet, selectSymbol, selectTheme, useWorkspaceField, type WorkspaceModel } from "./model";
+import { bySymbol } from "../market-queries";
 
 export function MarketDirectory(props: {
   model: WorkspaceModel;
   router: WorkspaceRouter;
   expanded: boolean;
 }) {
-  const { s, matches, search, showMore } = props.model;
+  const { model } = props;
+  const query = useWorkspaceField(model, "search");
+  const limit = useWorkspaceField(model, "limit");
+  const rows = model.matches(query);
   const { href, open } = props.router;
   return (
     <section
@@ -24,13 +29,13 @@ export function MarketDirectory(props: {
       <div className="markets-menu markets-full public-market-list">
         <MarketTools
           id="public-market-search"
-          query={s.search}
-          count={matches().length}
+          query={query}
+          count={rows.length}
           total={catalog.length}
-          onQuery={search}
+          onQuery={model.search}
         />
         <ul className="markets-list" aria-label="Instrumenty w symulatorze">
-          {matches().slice(0, s.limit)?.map((
+          {rows.slice(0, limit)?.map((
           item, index) => <Fragment key={itemKey(item, index)}>
             <li className="public-market-row">
                 <a
@@ -48,61 +53,65 @@ export function MarketDirectory(props: {
 
 
         </ul>
-        {!matches().length ?
+        {!rows.length ?
         <p role="status" className="markets-note">
             Nie znaleziono pasujących instrumentów.
           </p> : null}
 
-        {matches().length > s.limit ?
-        <MarketMore showMore={showMore} /> : null}
+        {rows.length > limit ?
+        <MarketMore showMore={model.showMore} /> : null}
 
       </div>
     </section>);
 
 }
 
-export function MarketPanel(props: {model: WorkspaceModel;}) {
-  const { s, market, symbol, selected, sheet, setInterval } = props.model;
+function ConnectedMarketChart({model}: {model: WorkspaceModel}) {
+  const symbol = useStoreSelector(model.store, selectSymbol);
+  const tall = useStoreSelector(model.store, selectSheet);
+  const theme = useStoreSelector(model.store, selectTheme);
+  const interval = useWorkspaceField(model, "interval");
+  return <MarketChart symbol={symbol} interval={interval} onInterval={model.setInterval} tall={tall} theme={theme} />;
+}
+
+export const MarketPanel = memo(function MarketPanel({model}: {model: WorkspaceModel}) {
+  const symbol = useStoreSelector(model.store, selectSymbol);
+  const quote = marketSnapshot(symbol);
+  const instrument = bySymbol(catalog,symbol);
   return (
     <>
       <section className="card graph public-demo-graph" aria-label="Wykres rynku">
         <header className="card-head">
-          <b>{symbol()}</b>
+          <b>{symbol}</b>
           <span role="status">Cena: symulacja</span>
         </header>
         <div className="price">
-          <strong>{f(market().lastPrice, 10)}</strong>
-          <small>{selected()?.quoteAsset}</small>
-          <span className={tone(market().priceChangePercent)}>
-            {market().priceChangePercent == null ? "—" : f(market().priceChangePercent) + "%"}
+          <strong>{f(quote.lastPrice, 10)}</strong>
+          <small>{instrument?.quoteAsset}</small>
+          <span className={tone(quote.priceChangePercent)}>
+            {quote.priceChangePercent == null ? "—" : f(quote.priceChangePercent) + "%"}
           </span>
           <small className="mobile-quote-state" role="status">
             symulacja
           </small>
         </div>
-        <MarketChart
-          symbol={symbol()}
-          interval={s.interval}
-          onInterval={setInterval}
-          tall={sheet()}
-          theme={s.theme}
-        />
+        <ConnectedMarketChart model={model} />
         <div className="market-strip">
           <span>
-            24H MAX <b>{f(market().highPrice)}</b>
+            24H MAX <b>{f(quote.highPrice)}</b>
           </span>
           <span>
-            24H MIN <b>{f(market().lowPrice)}</b>
+            24H MIN <b>{f(quote.lowPrice)}</b>
           </span>
           <span>
-            OBRÓT 24H <b>{f(market().quoteVolume, 0)}</b>
+            OBRÓT 24H <b>{f(quote.quoteVolume, 0)}</b>
           </span>
         </div>
       </section>
     </>);
-}
+});
 
-export function MarketDepth({ quote }: { quote: ReturnType<WorkspaceModel["market"]> }) {
+export const MarketDepth = memo(function MarketDepth({ quote }: { quote: ReturnType<typeof marketSnapshot> }) {
   return <section className="card public-depth">
         <header className="card-head">
           <b>Arkusz zleceń</b>
@@ -133,4 +142,4 @@ export function MarketDepth({ quote }: { quote: ReturnType<WorkspaceModel["marke
           </div>
         </div>
       </section>;
-}
+});

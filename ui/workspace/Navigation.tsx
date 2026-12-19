@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
+import { useStoreSelector } from "@adsq/react-signal-store";
 import { itemKey } from "../react/item-key";
 
 import { IconButton } from "../controls";
@@ -12,9 +13,10 @@ import { layoutForViewport } from "../layout-variant";
 import { catalog } from "../simulator";
 import { marketPath, workspacePaths, type MarketRoute } from "../market-route";
 import type { WorkspaceRouter } from "../routing/router";
-import type { WorkspaceModel } from "./model";
+import { selectRouteKind, selectTheme, type WorkspaceModel } from "./model";
 import type { WorkspaceLayout } from "./layout";
-type NavigationProps = {model: WorkspaceModel;router: WorkspaceRouter;};
+// This key invalidates hrefs when URL-owned layout preferences change while the router stays stable.
+type NavigationProps = {model: WorkspaceModel;router: WorkspaceRouter;linkKey: string;};
 const destinations = [
 { kind: "home", label: "Panel" },
 { kind: "markets", label: "Rynki" },
@@ -25,14 +27,15 @@ const;
 function active(route: MarketRoute["kind"], item: keyof typeof workspacePaths) {
   return (route === "instrument" ? "markets" : route) === item;
 }
-export function WorkspaceSidebar(
+export const WorkspaceSidebar = memo(function WorkspaceSidebar(
 props: NavigationProps & {leftRail: ReturnType<typeof useWorkspaceRail>;})
 {
   const {
     leftRail,
-    model: { s, popular },
+    model: { store, popular },
     router: { href, open }
   } = props;
+  const kind = useStoreSelector(store, selectRouteKind);
   return (
     <aside className="sidebar workspace-left-rail" aria-label="Lewy panel Trading Lab">
       <WorkspaceRailHead width={leftRail.width()} select={leftRail.save} />
@@ -43,10 +46,10 @@ props: NavigationProps & {leftRail: ReturnType<typeof useWorkspaceRail>;})
 
 
             href={href(workspacePaths[item.kind])}
-            aria-current={active(s.route.kind, item.kind) ? "page" : undefined}
+            aria-current={active(kind, item.kind) ? "page" : undefined}
             aria-label={item.label}
             title={item.label}
-            onClick={(e) => open(e, workspacePaths[item.kind])} className={["nav", active(s.route.kind, item.kind) ? "active" : ""].filter(Boolean).join(" ")}
+            onClick={(e) => open(e, workspacePaths[item.kind])} className={["nav", active(kind, item.kind) ? "active" : ""].filter(Boolean).join(" ")}
           >
               <NavIcon name={item.kind} />
               <span className="workspace-rail-label">{item.label}</span>
@@ -81,12 +84,13 @@ props: NavigationProps & {leftRail: ReturnType<typeof useWorkspaceRail>;})
 
     </aside>);
 
-}
-export function Navigation(props: NavigationProps & {mobile?: boolean;}) {
+});
+export const Navigation = memo(function Navigation(props: NavigationProps & {mobile?: boolean;}) {
   const {
-    model: { s },
+    model: { store },
     router: { href, open }
   } = props;
+  const kind = useStoreSelector(store, selectRouteKind);
   const mobile = props.mobile;
   return (
     <nav
@@ -97,7 +101,7 @@ export function Navigation(props: NavigationProps & {mobile?: boolean;}) {
       item, index) => <Fragment key={itemKey(item, index)}>
         <a
           href={href(workspacePaths[item.kind])}
-          aria-current={active(s.route.kind, item.kind) ? "page" : undefined}
+          aria-current={active(kind, item.kind) ? "page" : undefined}
           onClick={(e) => open(e, workspacePaths[item.kind])}
         >
             <NavIcon name={item.kind} />
@@ -107,10 +111,10 @@ export function Navigation(props: NavigationProps & {mobile?: boolean;}) {
 
     </nav>);
 
-}
-export function WorkspaceHeader(props: NavigationProps & {layout: WorkspaceLayout;}) {
-  const { model, router, layout } = props;
-  const { s } = model;
+});
+export const WorkspaceHeader = memo(function WorkspaceHeader(props: NavigationProps & {layout: WorkspaceLayout;}) {
+  const { model, router, layout, linkKey } = props;
+  const theme = useStoreSelector(model.store, selectTheme);
   const { href, open, navigate } = router;
   const { variant, select: selectLayout } = layout;
   const layoutControl = () => <MobileLayoutPicker value={variant.value()} onSelect={selectLayout} />;
@@ -130,24 +134,24 @@ export function WorkspaceHeader(props: NavigationProps & {layout: WorkspaceLayou
         >
           <Wordmark />
         </a>
-        <Navigation model={model} router={router} />
+        <Navigation model={model} router={router} linkKey={linkKey} />
         <InstrumentLookup catalog={catalog} navigate={navigate} searchAll={showSearch} />
         <p>DANE SYNTETYCZNE</p>
         <div className="top-actions public-top-actions">
           <DesktopLayoutPicker value={layoutForViewport(variant.value(), false)} onSelect={selectLayout} />
           <LayoutWidthButton fullWidth={variant.fullWidth()} onToggle={variant.toggleWidth} />
           <IconButton type="button" aria-label="Przełącz motyw" onClick={model.toggleTheme}>
-            <NavIcon name={s.theme === "dark" ? "sun" : "moon"} />
+            <NavIcon name={theme === "dark" ? "sun" : "moon"} />
           </IconButton>
         </div>
       </header>
       <MobileTopBarTransform
         layoutControl={layoutControl()}
         ref={layout.headerRef}
-        theme={s.theme}
+        theme={theme}
         onTheme={model.toggleTheme}
         onSearch={() => showSearch()}
       />
     </>);
 
-}
+});

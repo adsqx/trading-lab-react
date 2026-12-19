@@ -1,9 +1,10 @@
-import { Fragment } from "react";
-import { itemKey } from "./react/item-key";
 import { bySymbol, rankMarket, trendPoints, type Rank } from "./market-queries";
 import { ActionLink, Button, SearchField, Select, Toggle } from "./controls";
-import { useEffect, useMemo, useRef } from "react";
-import { useSignalStore } from "./react/store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createReactSignalStore, useStoreSelector } from "@adsq/react-signal-store";
+import { daily } from "./simulator";
+import { sessionEnd } from "./market-stream";
+import { selectTheme, type WorkspaceModel } from "./workspace/model";
 import type { WorkspaceRouter } from "./routing/router";
 import { analytics, type AnalyticsDays, type AnalyticsPoint } from "./analytics-source";
 import "./analytics-page.css";
@@ -67,58 +68,100 @@ function PriceTrend(props: {points: AnalyticsPoint[];label: string;theme: string
  </div>;
 }
 
-export function useAnalyticsModel() {
-  const {store,snapshot:s}=useSignalStore<{period:AnalyticsDays;symbol:string;queryText:string;rank:Rank}>(
-    {period:1,symbol:"BTCUSDT",queryText:"",rank:"gainers"});
-  const data=useMemo(()=>analytics(s.symbol,s.period),[s.symbol,s.period]);
-  const picked=useMemo(()=>bySymbol(data.market,s.symbol),[data,s.symbol]);
-  const entries=useMemo(()=>rankMarket(data.market,s.rank,s.queryText),[data,s.rank,s.queryText]);
-  return { store, s, data, selected: picked, entries };
+type AnalyticsState = {period: AnalyticsDays; symbol: string; queryText: string; rank: Rank};
+function createAnalyticsStore() {
+  return createReactSignalStore<AnalyticsState>({period:1,symbol:"BTCUSDT",queryText:"",rank:"gainers"});
+}
+export type AnalyticsStore = ReturnType<typeof createAnalyticsStore>;
+export function useAnalyticsStore() {
+  return useState(createAnalyticsStore)[0];
+}
+function setSymbol(store: AnalyticsStore, symbols: readonly string[], symbol: string) {
+  if (symbols.includes(symbol)) store.setValue(["symbol"], symbol);
+}
+const pnlTone = (x: number | null | undefined) => x == null ? "" : x > 0 ? "gain" : x < 0 ? "loss" : "";
+
+function AnalyticsControls({store, symbols}: {store:AnalyticsStore;symbols:readonly string[]}) {
+  const symbol = useStoreSelector(store, state => state.symbol);
+  const period = useStoreSelector(store, state => state.period);
+  return <div className="analytics-controls">
+   <div className="analytics-actions">
+    <label>Instrument <Select value={symbol} onChange={event => setSymbol(store,symbols,event.currentTarget.value)}>
+      {symbols.map(value => <option key={value} value={value}>{value}</option>)}
+    </Select></label>
+    <div role="group" aria-label="Okres" className="analytics-toggle">
+      {([1, 3, 7] as const).map(days => <Toggle key={days} type="button" aria-pressed={period === days}
+        onClick={() => store.setValue(["period"],days)}>{days} d</Toggle>)}
+    </div>
+   </div>
+  </div>;
 }
 
-export function AnalyticsPage(props: {
-  model: ReturnType<typeof useAnalyticsModel>;
-  symbols: readonly string[];
-  theme: string;
+function AnalyticsMetrics({store}: {store: AnalyticsStore}) {
+  const symbol = useStoreSelector(store, state => state.symbol);
+  const selected = bySymbol(daily,symbol);
+  return <>
+    <div className="analytics-updated" role="status">{"Czas symulacji: "+clock.format(sessionEnd)}</div>
+    <div className="analytics-metrics">
+      <Metric label="Ostatnia cena" value={num(selected?.price,priceFormat)} detail={symbol} />
+      <Metric label="Zmiana 24 h" value={pct(selected?.changePct)} detail="Sesja symulowana" tone={pnlTone(selected?.changePct)} />
+      <Metric label="Zakres 24 h" value={selected ? num(selected.rangePct)+"%" : "—"} detail="Różnica maksimum i minimum względem minimum" />
+      <Metric label="Obrót 24 h" value={num(selected?.quoteVolume,compact)} detail="W walucie kwotowania" />
+    </div>
+  </>;
+}
+
+type HistoryProps = {
+  store: AnalyticsStore;
+  model: WorkspaceModel;
   instrumentHref: (symbol: string) => string;
   open: WorkspaceRouter["open"];
-}) {
-  const { store, s, data, selected: current, entries } = props.model;
-  const options = () => props.symbols;
-  const result = () => data;
-  const selected = () => current;
-  const history = () => data.history;
-  const revision = () => s.symbol + ":" + s.period + ":" + data.updatedAt;
-  const rows = () => entries;
-  const setPeriod = (period: AnalyticsDays) => store.setValue(["period"], period);
-  const setSymbol = (symbol: string) => { if (props.symbols.includes(symbol)) store.setValue(["symbol"], symbol); };
-  const pnlTone = (x: number | null | undefined) => x == null ? "" : x > 0 ? "gain" : x < 0 ? "loss" : "";
+};
+function AnalyticsHistory({store,model,instrumentHref,open}: HistoryProps) {
+  const symbol = useStoreSelector(store, state => state.symbol);
+  const period = useStoreSelector(store, state => state.period);
+  const theme = useStoreSelector(model.store, selectTheme);
+  const data = useMemo(() => analytics(symbol,period),[symbol,period]);
+  return <article className="analytics-card">
+    <header>
+      <div><h2>{symbol} · historia ceny</h2><p>Zamknięte świece · {period} d</p></div>
+      <ActionLink href={instrumentHref(symbol)} onClick={event => open(event,symbol)}>Otwórz wykres</ActionLink>
+    </header>
+    <PriceTrend label={"Historia ceny " + symbol} points={data.history} theme={theme}
+      revision={symbol + ":" + period + ":" + data.updatedAt} />
+    {data.errors.history && <p className="analytics-note">{data.errors.history}</p>}
+  </article>;
+}
+
+function AnalyticsScanner({store,symbols}: {store:AnalyticsStore;symbols:readonly string[]}) {
+  const query = useStoreSelector(store, state => state.queryText);
+  const rank = useStoreSelector(store, state => state.rank);
+  const rows = useMemo(() => rankMarket(daily,rank,query),[rank,query]);
+  return <article className="analytics-card">
+    <header>
+      <div><h2>Skaner rynku</h2><p>Ranking notowań z ostatnich 24 h.</p></div>
+      <label>Szukaj pary <SearchField type="search" placeholder="np. ETH" value={query}
+        onChange={event => store.setValue(["queryText"],event.currentTarget.value)} /></label>
+    </header>
+    <div role="group" aria-label="Kolejność rankingu" className="analytics-toggle analytics-rank">
+      {(Object.keys(rankLabels) as Rank[]).map(value => <Toggle key={value} type="button" aria-pressed={rank === value}
+        onClick={() => store.setValue(["rank"],value)}>{rankLabels[value]}</Toggle>)}
+    </div>
+    <div className="analytics-table-scroll"><table>
+      <thead><tr><th scope="col">Para</th><th scope="col">Cena</th><th scope="col">Zmiana 24 h</th><th scope="col">Zakres</th></tr></thead>
+      <tbody>{rows.length ? rows.map(row => <tr key={row.symbol}>
+        <th scope="row"><Button className="analytics-symbol" type="button" onClick={() => setSymbol(store,symbols,row.symbol)}>{row.symbol}</Button></th>
+        <td>{num(row.price,priceFormat)}</td><td className={pnlTone(row.changePct)}>{pct(row.changePct)}</td><td>{num(row.rangePct)}%</td>
+      </tr>) : <tr><td colSpan={4}>{query ? "Nie znaleziono pasujących notowań." : "Brak notowań w tej kategorii."}</td></tr>}</tbody>
+    </table></div>
+  </article>;
+}
+
+export function AnalyticsPage(props: HistoryProps) {
   return <div className="analytics-page">
-  <div className="analytics-controls">
-   <div className="analytics-actions">
-    <label>Instrument <Select value={s.symbol} onChange={(e) => setSymbol(e.currentTarget.value)}>{options()?.map((symbol, index) => <Fragment key={itemKey(symbol, index)}><option value={symbol}>{symbol}</option></Fragment>)}</Select></label>
-    <div role="group" aria-label="Okres" className="analytics-toggle">{([1, 3, 7] as const)?.map((n, index) => <Fragment key={itemKey(n, index)}><Toggle type="button" aria-pressed={s.period === n} onClick={() => setPeriod(n)}>{n} d</Toggle></Fragment>)}</div>
-   </div>
-  </div>
-  <div className="analytics-updated" role="status">{"Czas symulacji: "+clock.format(data.updatedAt)}</div>
-   <div className="analytics-metrics">
-    <Metric label="Ostatnia cena" value={num(selected()?.price, priceFormat)} detail={s.symbol} />
-    <Metric label="Zmiana 24 h" value={pct(selected()?.changePct)} detail="Sesja symulowana" tone={pnlTone(selected()?.changePct)} />
-    <Metric label="Zakres 24 h" value={selected() ? num(selected()?.rangePct) + "%" : "—"} detail="Różnica maksimum i minimum względem minimum" />
-    <Metric label="Obrót 24 h" value={num(selected()?.quoteVolume, compact)} detail="W walucie kwotowania" />
-   </div>
-   <article className="analytics-card">
-    <header><div><h2>{s.symbol} · historia ceny</h2><p>Zamknięte świece · {s.period} d</p></div><ActionLink href={props.instrumentHref(s.symbol)} onClick={(e) => props.open(e, s.symbol)}>Otwórz wykres</ActionLink></header>
-    <PriceTrend label={"Historia ceny " + s.symbol} points={history()} theme={props.theme} revision={revision()} />
-    {result()?.errors.history ? <p className="analytics-note">{result()?.errors.history}</p> : null}
-   </article>
-   <article className="analytics-card">
-    <header><div><h2>Skaner rynku</h2><p>Ranking notowań z ostatnich 24 h.</p></div><label>Szukaj pary <SearchField type="search" placeholder="np. ETH" value={s.queryText} onChange={(e) => {store.setValue(["queryText"],e.currentTarget.value);}} /></label></header>
-    <div role="group" aria-label="Kolejność rankingu" className="analytics-toggle analytics-rank">{(Object.keys(rankLabels) as Rank[])?.map((rank, index) => <Fragment key={itemKey(rank, index)}><Toggle type="button" aria-pressed={s.rank === rank} onClick={() => {store.setValue(["rank"],rank);}}>{rankLabels[rank]}</Toggle></Fragment>)}</div>
-    <div className="analytics-table-scroll"><table><thead><tr><th scope="col">Para</th><th scope="col">Cena</th><th scope="col">Zmiana 24 h</th><th scope="col">Zakres</th></tr></thead><tbody>
-     {rows()?.length ? rows()?.map((row, index) => <Fragment key={itemKey(row, index)}><tr><th scope="row"><Button className="analytics-symbol" type="button" onClick={() => setSymbol(row.symbol)}>{row.symbol}</Button></th><td>{num(row.price, priceFormat)}</td><td className={pnlTone(row.changePct)}>{pct(row.changePct)}</td><td>{num(row.rangePct)}%</td></tr></Fragment>) : <tr><td colSpan={4}>{s.queryText ? "Nie znaleziono pasujących notowań." : "Brak notowań w tej kategorii."}</td></tr>}
-    </tbody></table></div>
-    {result()?.errors.market ? <p className="analytics-note">{result()?.errors.market}</p> : null}
-   </article>
- </div>;
+    <AnalyticsControls store={props.store} symbols={props.model.symbols} />
+    <AnalyticsMetrics store={props.store} />
+    <AnalyticsHistory {...props} />
+    <AnalyticsScanner store={props.store} symbols={props.model.symbols} />
+  </div>;
 }
