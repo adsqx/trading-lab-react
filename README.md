@@ -35,3 +35,19 @@ This port keeps the same UI and simulator as the [Solid portfolio edition](https
 - [The simulator](ui/simulator.ts) drives the scanner, ticker, depth and sparklines. A dedicated [chart worker](ui/candle-worker.ts) samples the same deterministic price curve and renders candles away from the main thread. Each interval samples the curve independently; OHLC extrema are estimates, not aggregated trades.
 
 Layout preferences are saved in browser storage. The production build loads its fonts and code from the same origin. All interactions after loading run locally.
+
+### Trwały układ przestrzeni roboczej
+
+Rama, lewe menu, tytuł, panel kontekstu i rzeczywisty obszar przewijania są
+montowane raz. React PageOutlet podmienia wyłącznie zawartość głównej kolumny.
+Menu nie należy do przewijanego obszaru. Na szerokim ekranie prawa kolumna
+pozostaje widoczna przy przewijaniu, a na wąskim dołącza do treści pod głównymi
+widżetami. Na telefonie widok instrumentu zmienia stan tej samej ramy.
+
+Jeden widżet podsumowania przyjmuje dane dla aktualnej trasy. Wybór instrumentu
+w Analityce aktualizuje również podsumowanie, bez przebudowy panelu. Panel i
+widok instrumentu używają tego samego komponentu wykresu świecowego. Wszystkie
+notowania i odpowiedzi czatu w tym repozytorium pozostają lokalną symulacją.
+
+Testy przeglądarkowe sprawdzają tożsamość węzłów DOM między trasami oraz
+współrzędne bocznych paneli podczas przewijania kółkiem.

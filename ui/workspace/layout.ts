@@ -35,9 +35,8 @@ export function useWorkspaceLayout(model: WorkspaceModel) {
   const reset = useMemo(() => () => {
     motion.snap(false);
     panel.current?.scrollTo({top:0,behavior:"instant"});
-    window.scrollTo({top:0,behavior:"instant"});
   },[motion]);
-  return {variant,mode,select,onScroll,reset,panelRef:panel,headerRef:header};
+  return {variant,mode,select,onScroll,reset,scrollRef:panel,headerRef:header};
 }
 
 export type WorkspaceLayout = ReturnType<typeof useWorkspaceLayout>;
